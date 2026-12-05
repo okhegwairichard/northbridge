@@ -3,8 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "description": "Northbridge artist management fan experience prototype",
+  "main": "server.js",
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
   }
 }
