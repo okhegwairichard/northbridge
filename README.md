@@ -31,6 +31,7 @@ The local `.env` file is ignored by Git. Never put real payment credentials, pri
 - [x] Bank/card requests stay pending and link to the configured management email.
 - [x] On-site crypto-reference request flow with a clear demo-mode notice.
 - [x] Separate `/admin/` workspace to add/remove talent and confirm/reject pending requests.
+- [x] Device image upload with browser-side resizing, preview, and local persistence.
 - [x] Shared browser storage between the public and management pages.
 - [x] `.env` configuration, `.env.example`, and Git ignore rules.
 - [x] Express server split into app, routes, controller, and environment modules.
@@ -42,4 +43,5 @@ The local `.env` file is ignored by Git. Never put real payment credentials, pri
 - [ ] Connect real bank/card support or remove those options when unavailable.
 - [ ] Add authenticated staff accounts, authorization, and audit history to the admin workspace.
 - [ ] Replace browser-only storage with a shared database and server-side validation.
+- [ ] Configure Cloudinary and move profile image uploads to hosted storage.
 - [ ] Add automated tests, production hosting, monitoring, and privacy/payment policies.

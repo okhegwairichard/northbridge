@@ -4,6 +4,8 @@ const {
   placeholderImage,
   services
 } = window.NorthbridgeData;
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const MAX_IMAGE_DIMENSION = 1200;
 
 function readStorage(key, fallback) {
   const saved = localStorage.getItem(key);
@@ -41,6 +43,54 @@ function money(amount) {
 let talent = readStorage(storageKeys.talent, initialTalent);
 const requests = readStorage(storageKeys.requests, []);
 let toastTimer;
+let imagePreviewUrl = "";
+
+function optimizeImage(file) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    return Promise.reject(new Error("Choose a JPEG, PNG, or WebP image."));
+  }
+  if (file.size > MAX_IMAGE_SIZE) {
+    return Promise.reject(new Error("Choose an image smaller than 10 MB."));
+  }
+
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const image = new Image();
+    const releaseUrl = () => URL.revokeObjectURL(objectUrl);
+    image.onload = () => {
+      try {
+        const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("This browser couldn't prepare the selected image.");
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const optimized = canvas.toDataURL("image/jpeg", 0.8);
+        releaseUrl();
+        resolve(optimized);
+      } catch (error) {
+        releaseUrl();
+        reject(error instanceof Error ? error : new Error("The selected image couldn't be processed."));
+      }
+    };
+    image.onerror = () => {
+      releaseUrl();
+      reject(new Error("The selected file couldn't be read as an image."));
+    };
+    image.src = objectUrl;
+  });
+}
+
+function clearImagePreview() {
+  if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+  imagePreviewUrl = "";
+  const preview = document.querySelector("#image-preview");
+  preview.removeAttribute("src");
+  preview.hidden = true;
+}
 
 function showToast(message) {
   const toast = document.querySelector("#toast");
@@ -92,17 +142,43 @@ document.querySelector("#add-talent-close").addEventListener("click", () => {
   document.querySelector("#add-talent-panel").hidden = true;
 });
 
-document.querySelector("#talent-form").addEventListener("submit", (event) => {
+const talentForm = document.querySelector("#talent-form");
+const imageInput = document.querySelector("#artist-image");
+const imagePreview = document.querySelector("#image-preview");
+const talentError = document.querySelector("#talent-error");
+
+imageInput.addEventListener("change", () => {
+  const file = imageInput.files[0];
+  if (!file) {
+    clearImagePreview();
+    return;
+  }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > MAX_IMAGE_SIZE) {
+    clearImagePreview();
+    talentError.textContent = file.size > MAX_IMAGE_SIZE
+      ? "Choose an image smaller than 10 MB."
+      : "Choose a JPEG, PNG, or WebP image.";
+    talentError.hidden = false;
+    imageInput.value = "";
+    return;
+  }
+  if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+  imagePreviewUrl = URL.createObjectURL(file);
+  imagePreview.src = imagePreviewUrl;
+  imagePreview.hidden = false;
+  talentError.hidden = true;
+});
+
+talentForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const values = Object.fromEntries(new FormData(form).entries());
   const name = String(values.name).trim();
   const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `talent-${Date.now()}`;
-  const error = document.querySelector("#talent-error");
 
   if (talent.some((person) => person.id === id)) {
-    error.textContent = "A talent with that name is already on the roster.";
-    error.hidden = false;
+    talentError.textContent = "A talent with that name is already on the roster.";
+    talentError.hidden = false;
     return;
   }
 
@@ -110,29 +186,46 @@ document.querySelector("#talent-form").addEventListener("submit", (event) => {
   const foundation = String(values.foundation || "").trim();
   if (foundation && !selectedServices.includes("foundation")) selectedServices.push("foundation");
   if (selectedServices.length === 0) {
-    error.textContent = "Choose at least one experience.";
-    error.hidden = false;
+    talentError.textContent = "Choose at least one experience.";
+    talentError.hidden = false;
     return;
   }
 
-  const person = {
-    id,
-    name,
-    category: values.category,
-    role: String(values.role).trim(),
-    location: String(values.location).trim(),
-    image: String(values.image || "").trim() || placeholderImage,
-    bio: String(values.bio).trim(),
-    services: selectedServices,
-    foundation
-  };
-  talent.unshift(person);
-  saveStorage(storageKeys.talent, talent);
-  form.reset();
-  error.hidden = true;
-  document.querySelector("#add-talent-panel").hidden = true;
-  renderAdmin();
-  showToast(`${person.name} is on the roster.`);
+  const submitButton = form.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  submitButton.textContent = imageInput.files[0] ? "Preparing portrait…" : "Adding profile…";
+  try {
+    const image = imageInput.files[0] ? await optimizeImage(imageInput.files[0]) : placeholderImage;
+    const person = {
+      id,
+      name,
+      category: values.category,
+      role: String(values.role).trim(),
+      location: String(values.location).trim(),
+      image,
+      bio: String(values.bio).trim(),
+      services: selectedServices,
+      foundation
+    };
+    const updatedTalent = [person, ...talent];
+    saveStorage(storageKeys.talent, updatedTalent);
+    talent = updatedTalent;
+    form.reset();
+    clearImagePreview();
+    talentError.hidden = true;
+    document.querySelector("#add-talent-panel").hidden = true;
+    renderAdmin();
+    showToast(`${person.name} is on the roster.`);
+  } catch (error) {
+    console.error("Unable to add talent profile.", error);
+    talentError.textContent = error.name === "QuotaExceededError"
+      ? "Browser storage is full. Remove unused profiles or configure Cloudinary for hosted images."
+      : error.message || "The profile couldn't be saved.";
+    talentError.hidden = false;
+  } finally {
+    submitButton.disabled = false;
+    submitButton.innerHTML = 'Add to the roster <span aria-hidden="true">→</span>';
+  }
 });
 
 document.querySelector("#request-list").addEventListener("click", (event) => {

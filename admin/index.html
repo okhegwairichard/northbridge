@@ -47,7 +47,12 @@
               <div class="form-field"><label for="artist-category">Category</label><select id="artist-category" name="category"><option>Music</option><option>Film</option><option>Culture</option></select></div>
               <div class="form-field"><label for="artist-role">Role</label><input id="artist-role" name="role" placeholder="Singer · songwriter" required></div>
               <div class="form-field"><label for="artist-location">Location</label><input id="artist-location" name="location" placeholder="New York, NY" required></div>
-              <div class="form-field full"><label for="artist-image">Portrait image URL</label><input id="artist-image" name="image" type="url" placeholder="https://…"></div>
+              <div class="form-field full">
+                <label for="artist-image">Upload a portrait from your device</label>
+                <input id="artist-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+                <span class="field-hint">JPEG, PNG, or WebP. Images are resized before saving in this browser.</span>
+                <img id="image-preview" class="image-preview" alt="Preview of the selected artist portrait" hidden>
+              </div>
               <div class="form-field full"><label for="artist-bio">Short introduction</label><textarea id="artist-bio" name="bio" required></textarea></div>
               <div class="form-field full"><label for="artist-foundation">Foundation (optional)</label><input id="artist-foundation" name="foundation" placeholder="Foundation name and cause"></div>
               <fieldset class="form-field full service-checks">
