@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f3ed">
+    <title>Management workspace — Northbridge</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/admin/admin.css">
+    <script src="/data.js" defer></script>
+    <script src="/admin/admin.js" defer></script>
+  </head>
+  <body>
+    <div class="admin-shell">
+      <header class="admin-topbar">
+        <a class="brand" href="/" aria-label="Northbridge home">
+          <span class="brand-mark">N<span>·</span></span>
+          <span class="brand-name">NORTHBRIDGE<small>ARTIST MANAGEMENT</small></span>
+        </a>
+        <a class="back-link" href="/">← Back to the site</a>
+      </header>
+
+      <main class="admin-page">
+        <div class="admin-topline">
+          <p class="eyebrow"><span class="status-dot"></span> Management workspace</p>
+          <span class="workspace-label">ADMINISTRATION</span>
+        </div>
+        <div class="admin-heading">
+          <div>
+            <p class="eyebrow">Behind the scenes</p>
+            <h1>Your <em>people.</em></h1>
+            <p class="admin-intro">Manage the roster and keep an eye on every fan request.</p>
+          </div>
+          <button class="button button-dark" id="add-talent-open" type="button">＋ Add a talent</button>
+        </div>
+
+        <section class="add-talent-panel" id="add-talent-panel" hidden>
+          <div class="panel-heading">
+            <div><p class="eyebrow">Management · Roster</p><h2>Welcome them in.</h2></div>
+            <button class="icon-button" id="add-talent-close" type="button" aria-label="Close form">×</button>
+          </div>
+          <form id="talent-form">
+            <div class="form-grid">
+              <div class="form-field"><label for="artist-name">Artist name</label><input id="artist-name" name="name" required></div>
+              <div class="form-field"><label for="artist-category">Category</label><select id="artist-category" name="category"><option>Music</option><option>Film</option><option>Culture</option></select></div>
+              <div class="form-field"><label for="artist-role">Role</label><input id="artist-role" name="role" placeholder="Singer · songwriter" required></div>
+              <div class="form-field"><label for="artist-location">Location</label><input id="artist-location" name="location" placeholder="New York, NY" required></div>
+              <div class="form-field full"><label for="artist-image">Portrait image URL</label><input id="artist-image" name="image" type="url" placeholder="https://…"></div>
+              <div class="form-field full"><label for="artist-bio">Short introduction</label><textarea id="artist-bio" name="bio" required></textarea></div>
+              <div class="form-field full"><label for="artist-foundation">Foundation (optional)</label><input id="artist-foundation" name="foundation" placeholder="Foundation name and cause"></div>
+              <fieldset class="form-field full service-checks">
+                <legend>Available experiences</legend>
+                <label><input type="checkbox" name="services" value="show" checked> Show booking</label>
+                <label><input type="checkbox" name="services" value="meet" checked> Meet & greet</label>
+                <label><input type="checkbox" name="services" value="fan" checked> Fan card</label>
+                <label><input type="checkbox" name="services" value="foundation"> Donations</label>
+              </fieldset>
+            </div>
+            <p class="form-error" id="talent-error" role="alert" hidden></p>
+            <button class="button button-dark form-submit" type="submit">Add to the roster <span aria-hidden="true">→</span></button>
+          </form>
+        </section>
+
+        <section class="admin-stats" id="admin-stats" aria-label="Management summary"></section>
+
+        <section class="admin-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">A little admin</p><h2>Fan requests</h2></div>
+            <div class="status-legend"><span class="status-dot"></span> Awaiting review</div>
+          </div>
+          <div class="request-list" id="request-list"></div>
+          <p class="empty-admin" id="empty-admin" hidden>No fan requests yet. New requests will appear here.</p>
+        </section>
+
+        <section class="admin-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">The roster</p><h2>Represented talent</h2></div>
+          </div>
+          <div id="admin-roster" class="admin-roster"></div>
+        </section>
+        <p class="demo-note">Prototype workspace: data is stored in this browser only. Add staff sign-in and shared server storage before launch.</p>
+      </main>
+      <footer class="admin-footer">
+        <span>Independent voices. Shared moments.</span>
+        <span>© <span id="current-year"></span> Northbridge Management</span>
+      </footer>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

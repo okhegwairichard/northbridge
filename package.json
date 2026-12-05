@@ -1,0 +1,10 @@
+{
+  "name": "northbridge-artist-management",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Northbridge artist management fan experience prototype",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  }
+}
