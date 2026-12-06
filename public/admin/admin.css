@@ -28,6 +28,12 @@ button { color: inherit; }
 .back-link { color: var(--muted); font-size: 10px; font-weight: 600; }
 .back-link:hover { color: var(--ink); }
 .admin-page { min-height: 75vh; padding: 34px 0 70px; }
+.admin-login { width: min(100%, 440px); margin: 70px auto; padding: 32px; border: 1px solid var(--line); background: #fbfaf6; }
+.admin-login h1 { margin: 0 0 12px; font: 500 42px/.98 var(--display); letter-spacing: -.07em; }
+.admin-login h1 em { font: 400 italic 42px/.98 var(--serif); letter-spacing: -.06em; }
+.admin-login .admin-intro { margin-bottom: 24px; }
+.admin-session-actions { display: flex; align-items: center; gap: 20px; }
+.admin-topline > .eyebrow { margin-bottom: 10px; }
 .admin-topline { display: flex; justify-content: space-between; align-items: center; }
 .eyebrow { margin: 0 0 10px; text-transform: uppercase; letter-spacing: .16em; font-size: 9px; font-weight: 700; color: var(--muted); }
 .status-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #ba8e42; vertical-align: 1px; }
@@ -55,13 +61,17 @@ button { color: inherit; }
 .request-card:last-child { border-bottom: 0; }
 .request-person strong, .request-service strong { display: block; font-size: 11px; }
 .request-person span, .request-service span, .request-date { display: block; color: var(--muted); font-size: 9px; margin-top: 4px; }
+.request-service .email-status.is-failed { color: #9c5751; font-weight: 700; }
+.request-service .email-status.is-sent { color: #586e3b; }
+.request-service .email-status.is-sending { color: #97733a; }
 .request-status { color: #97733a; font-size: 9px; font-weight: 700; }
 .request-status.is-confirmed { color: #586e3b; }
 .request-status.is-rejected { color: #9c5751; }
-.request-actions { display: flex; gap: 6px; justify-content: end; }
+.request-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end; }
 .small-button { padding: 8px 10px; border: 1px solid var(--line); background: transparent; font-size: 9px; cursor: pointer; white-space: nowrap; }
 .small-button:hover { border-color: var(--ink); }
 .small-button.approve { background: var(--ink); color: white; border-color: var(--ink); }
+.redacted-label { align-self: center; color: var(--muted); font-size: 9px; }
 .empty-admin { margin: 0; padding: 24px 0 4px; color: var(--muted); font-size: 11px; }
 .roster-row { display: grid; grid-template-columns: 40px 1.1fr 1fr 1fr auto; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 10px; }
 .roster-row:last-child { border: 0; }
@@ -84,10 +94,30 @@ button { color: inherit; }
 .service-checks legend { width: 100%; padding: 0; margin-bottom: 2px; }
 .service-checks label { display: inline-flex; align-items: center; gap: 6px; color: #565950; font-size: 10px; }
 .service-checks input { accent-color: #697c47; }
+.price-checks { border: 0; padding: 0; margin: 0; }
+.price-checks legend { width: 100%; padding: 0; margin-bottom: 10px; color: #565950; font-size: 9px; font-weight: 700; }
+.price-checks legend span { color: var(--muted); font-weight: 400; }
+.price-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.price-grid > label { color: #565950; font-size: 9px; font-weight: 700; }
+.price-input { display: flex; align-items: center; border: 1px solid var(--line); background: #fbfaf6; }
+.price-input > span { padding-left: 12px; color: var(--muted); font-size: 11px; }
+.price-input input { border: 0; background: transparent; }
+.price-input input:focus { border: 0; }
+.wallet-intro { color: var(--muted); font-size: 10px; line-height: 1.6; margin: 0 0 17px; }
+.wallet-form { display: grid; grid-template-columns: .7fr 1fr 1.5fr auto; align-items: end; gap: 12px; }
+.wallet-form .button { min-height: 39px; padding: 0 15px; font-size: 10px; }
+.wallet-list { margin-top: 16px; }
+.wallet-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.wallet-row > div { display: grid; gap: 5px; min-width: 0; }
+.wallet-row strong { font-size: 10px; }
+.wallet-row code { color: var(--muted); font-size: 9px; overflow-wrap: anywhere; }
+.request-service { min-width: 0; }
+.request-service span { overflow-wrap: anywhere; }
 .form-submit { width: 100%; margin-top: 19px; }
 .form-error { color: #9c5751; font-size: 10px; margin: 12px 0 0; }
 .demo-note { margin: 18px 0 0; color: var(--muted); font-size: 9px; line-height: 1.7; }
 .admin-footer { min-height: 80px; display: flex; align-items: center; justify-content: space-between; gap: 20px; color: var(--muted); font-size: 9px; border-top: 1px solid var(--line); }
+.admin-footer a { color: inherit; }
 .toast { position: fixed; z-index: 20; bottom: 24px; left: 50%; transform: translate(-50%, 15px); padding: 11px 18px; background: var(--ink); color: white; font-size: 10px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 
@@ -95,6 +125,8 @@ button { color: inherit; }
   .admin-shell { width: min(100% - 48px, 760px); }
   .request-card { grid-template-columns: 1.1fr 1fr .7fr auto; }
   .request-card > .request-status { display: none; }
+  .wallet-form { grid-template-columns: 1fr 1fr; }
+  .wallet-form .button { justify-self: start; }
 }
 @media (max-width: 620px) {
   .admin-shell { width: calc(100% - 36px); }
@@ -104,6 +136,8 @@ button { color: inherit; }
   .brand-name { font-size: 10px; }
   .back-link { font-size: 9px; }
   .admin-page { padding-top: 23px; }
+  .admin-login { margin: 46px auto; padding: 23px 18px; }
+  .admin-login h1, .admin-login h1 em { font-size: 37px; }
   .admin-topline .eyebrow { font-size: 8px; }
   .workspace-label { font-size: 7px; }
   .admin-heading { padding: 40px 0 24px; align-items: flex-start; flex-direction: column; gap: 18px; }
@@ -123,5 +157,7 @@ button { color: inherit; }
   .roster-thumb { width: 33px; height: 33px; }
   .form-grid { grid-template-columns: 1fr; }
   .form-field.full { grid-column: auto; }
+  .price-grid, .wallet-form { grid-template-columns: 1fr; }
+  .wallet-form .button { width: 100%; }
   .admin-footer { min-height: 100px; align-items: flex-start; justify-content: center; flex-direction: column; gap: 9px; }
 }

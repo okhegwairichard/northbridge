@@ -4,7 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f3ed">
+    <meta name="apple-mobile-web-app-title" content="Northbridge">
+    <meta name="msapplication-TileColor" content="#f5f3ed">
+    <meta name="msapplication-config" content="/browserconfig.xml">
     <title>Management workspace — Northbridge</title>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+    <link rel="manifest" href="/site.webmanifest">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -23,9 +30,22 @@
       </header>
 
       <main class="admin-page">
+        <section class="admin-login" id="admin-login">
+          <p class="eyebrow">Management · Secure access</p>
+          <h1>Welcome <em>back.</em></h1>
+          <p class="admin-intro">Sign in to review requests and manage your roster.</p>
+          <form id="admin-login-form">
+            <div class="form-field"><label for="admin-password">Admin password</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required></div>
+            <p class="field-hint">Set this private password in the server's <code>.env</code> as <code>ADMIN_PASSWORD</code>.</p>
+            <p class="form-error" id="admin-login-error" role="alert" hidden></p>
+            <button class="button button-dark form-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+          </form>
+        </section>
+
+        <div id="admin-workspace" hidden>
         <div class="admin-topline">
           <p class="eyebrow"><span class="status-dot"></span> Management workspace</p>
-          <span class="workspace-label">ADMINISTRATION</span>
+          <div class="admin-session-actions"><span class="workspace-label">ADMINISTRATION</span><button class="small-button" id="admin-logout" type="button">Sign out</button></div>
         </div>
         <div class="admin-heading">
           <div>
@@ -50,7 +70,7 @@
               <div class="form-field full">
                 <label for="artist-image">Upload a portrait from your device</label>
                 <input id="artist-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
-                <span class="field-hint">JPEG, PNG, or WebP. Images are resized before saving in this browser.</span>
+                <span class="field-hint">JPEG, PNG, or WebP up to 10 MB. Portraits are optimized and securely uploaded to Cloudinary.</span>
                 <img id="image-preview" class="image-preview" alt="Preview of the selected artist portrait" hidden>
               </div>
               <div class="form-field full"><label for="artist-bio">Short introduction</label><textarea id="artist-bio" name="bio" required></textarea></div>
@@ -62,6 +82,21 @@
                 <label><input type="checkbox" name="services" value="fan" checked> Fan card</label>
                 <label><input type="checkbox" name="services" value="foundation"> Donations</label>
               </fieldset>
+              <fieldset class="form-field full price-checks">
+                <legend>Experience prices <span>(USD)</span></legend>
+                <div class="price-grid">
+                  <label class="form-field" data-price-field="show" for="artist-price-show">Show booking
+                    <span class="price-input"><span>$</span><input id="artist-price-show" name="price-show" type="number" min="1" step="1" required></span>
+                  </label>
+                  <label class="form-field" data-price-field="meet" for="artist-price-meet">Meet & greet
+                    <span class="price-input"><span>$</span><input id="artist-price-meet" name="price-meet" type="number" min="1" step="1" required></span>
+                  </label>
+                  <label class="form-field" data-price-field="fan" for="artist-price-fan">Fan card
+                    <span class="price-input"><span>$</span><input id="artist-price-fan" name="price-fan" type="number" min="1" step="1" required></span>
+                  </label>
+                </div>
+                <span class="field-hint">Prices appear in checkout after a fan chooses an experience, not on the artist profile. Donations are set by the fan.</span>
+              </fieldset>
             </div>
             <p class="form-error" id="talent-error" role="alert" hidden></p>
             <button class="button button-dark form-submit" type="submit">Add to the roster <span aria-hidden="true">→</span></button>
@@ -69,6 +104,22 @@
         </section>
 
         <section class="admin-stats" id="admin-stats" aria-label="Management summary"></section>
+
+        <section class="admin-panel wallet-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Payment settings</p><h2>Crypto wallets</h2></div>
+            <span class="status-legend">Public receiving addresses only</span>
+          </div>
+          <p class="wallet-intro">Add the verified wallet and network details fans should use. Never enter private keys or recovery phrases.</p>
+          <form id="wallet-form" class="wallet-form">
+            <div class="form-field"><label for="wallet-currency">Currency / token</label><input id="wallet-currency" name="currency" placeholder="e.g. USDT" required></div>
+            <div class="form-field"><label for="wallet-network">Network</label><input id="wallet-network" name="network" placeholder="e.g. Ethereum (ERC-20)" required></div>
+            <div class="form-field"><label for="wallet-address">Public wallet address</label><input id="wallet-address" name="address" autocomplete="off" required></div>
+            <button class="button button-dark" type="submit">Add wallet <span aria-hidden="true">＋</span></button>
+          </form>
+          <div id="wallet-list" class="wallet-list"></div>
+          <p class="empty-admin" id="empty-wallets">No crypto wallets have been added. Fans will see this when they choose crypto.</p>
+        </section>
 
         <section class="admin-panel">
           <div class="panel-heading">
@@ -85,10 +136,12 @@
           </div>
           <div id="admin-roster" class="admin-roster"></div>
         </section>
-        <p class="demo-note">Prototype workspace: data is stored in this browser only. Add staff sign-in and shared server storage before launch.</p>
+        <p class="demo-note">Talent profiles, crypto wallets, and fan requests are shared through MongoDB. Request exports contain personal and transaction data; store and share them securely.</p>
+        </div>
       </main>
       <footer class="admin-footer">
         <span>Independent voices. Shared moments.</span>
+        <span><a href="/privacy.html">Privacy</a> · <a href="/payment-policy.html">Payment policy</a></span>
         <span>© <span id="current-year"></span> Northbridge Management</span>
       </footer>
     </div>

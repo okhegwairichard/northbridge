@@ -1,7 +1,6 @@
 function runtimeConfigController(request, response) {
   const runtimeConfig = {
-    managementEmail: process.env.MANAGEMENT_EMAIL || "management@example.com",
-    cryptoWalletAddress: process.env.CRYPTO_WALLET_ADDRESS || "Configure a verified wallet before use"
+    managementEmail: process.env.MANAGEMENT_EMAIL || process.env.SMTP_USER || "managenorthbridge@gmail.com"
   };
   response
     .status(200)

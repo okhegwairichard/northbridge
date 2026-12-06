@@ -1,11 +1,16 @@
 const {
   storageKeys: STORAGE_KEYS,
   managementEmail: MANAGEMENT_EMAIL,
-  demoWallet: DEMO_WALLET,
   placeholderImage,
   initialTalent,
   services
 } = window.NorthbridgeData;
+
+try {
+  localStorage.removeItem(STORAGE_KEYS.requests);
+} catch (error) {
+  console.error("Unable to clear old fan request data from this browser.", error);
+}
 
 function readStorage(key, fallback) {
   const saved = localStorage.getItem(key);
@@ -21,7 +26,7 @@ function readStorage(key, fallback) {
 }
 
 let talent = readStorage(STORAGE_KEYS.talent, initialTalent);
-const requests = readStorage(STORAGE_KEYS.requests, []);
+let wallets = readStorage(STORAGE_KEYS.wallets, []);
 let activeFilter = "All";
 let selectedTalent = null;
 let selectedService = null;
@@ -61,8 +66,60 @@ function showToast(message) {
   toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 2800);
 }
 
+async function copyWalletAddress(walletId) {
+  const wallet = wallets.find((entry) => entry.id === walletId);
+  if (!wallet) {
+    showToast("Wallet address unavailable. Refresh and try again.");
+    return;
+  }
+
+  let copied = false;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(wallet.address);
+      copied = true;
+    } catch (error) {
+      console.warn("Clipboard API failed; trying the compatibility copy method.", error);
+    }
+  }
+
+  if (!copied && typeof document.execCommand === "function") {
+    const textarea = document.createElement("textarea");
+    textarea.value = wallet.address;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.top = "0";
+    textarea.style.left = "-9999px";
+    document.body.append(textarea);
+    textarea.focus();
+    textarea.select();
+    try {
+      copied = document.execCommand("copy");
+    } catch (error) {
+      console.error("Compatibility clipboard copy failed.", error);
+    } finally {
+      textarea.remove();
+    }
+  }
+
+  if (!copied) {
+    console.error("Wallet address could not be copied with the available clipboard methods.");
+    showToast("Couldn't copy automatically. Select the address and copy it manually.");
+    return;
+  }
+
+  showToast("Wallet address copied. Verify the asset and network before sending.");
+}
+
 function serviceFor(id) {
   return services[id];
+}
+
+function servicePrice(person, serviceId) {
+  const configuredPrice = Number(person.prices?.[serviceId]);
+  return Number.isFinite(configuredPrice) && configuredPrice > 0
+    ? configuredPrice
+    : serviceFor(serviceId).price;
 }
 
 function renderTalent() {
@@ -86,6 +143,36 @@ function renderTalent() {
   `).join("");
 }
 
+async function loadCatalog() {
+  try {
+    const response = await fetch("/api/catalog");
+    if (!response.ok) throw new Error(`Catalog request failed (${response.status}).`);
+    const catalog = await response.json();
+    if (!Array.isArray(catalog.talent) || !Array.isArray(catalog.wallets) || typeof catalog.legacyImportComplete !== "boolean") {
+      throw new Error("The shared catalog response is invalid.");
+    }
+    if (!catalog.legacyImportComplete && localStorage.getItem(STORAGE_KEYS.talent)) {
+      renderTalent();
+      return;
+    }
+    talent = catalog.talent;
+    wallets = catalog.wallets;
+    if (catalog.legacyImportComplete) {
+      try {
+        saveStorage(STORAGE_KEYS.talent, talent);
+        saveStorage(STORAGE_KEYS.wallets, wallets);
+      } catch (error) {
+        console.error("Shared catalog loaded, but the browser cache could not be updated.", error);
+      }
+    }
+    renderTalent();
+  } catch (error) {
+    console.error("Unable to load the shared talent catalog.", error);
+    showToast("The shared talent list is unavailable. Showing cached profiles for now.");
+    renderTalent();
+  }
+}
+
 function openModal(markup) {
   modalContent.innerHTML = markup;
   modalBackdrop.hidden = false;
@@ -100,12 +187,20 @@ function closeModal() {
   currentRequest = null;
 }
 
+function hideLoadingScreen() {
+  const loadingScreen = document.querySelector("#loading-screen");
+  if (!loadingScreen) return;
+  document.querySelector("#public-view").setAttribute("aria-busy", "false");
+  loadingScreen.classList.add("is-hidden");
+  window.setTimeout(() => loadingScreen.remove(), 350);
+}
+
 function showProfile(person) {
   selectedTalent = person;
   const options = person.services.map((serviceId) => {
     const service = serviceFor(serviceId);
     if (!service) return "";
-    return `<button type="button" class="service-option" data-service="${safeText(serviceId)}"><span><strong>${safeText(service.title)}</strong><small>${safeText(service.description)}</small></span><span class="service-price">${safeText(service.priceLabel)}</span><span class="service-arrow" aria-hidden="true">↗</span></button>`;
+    return `<button type="button" class="service-option" data-service="${safeText(serviceId)}"><span><strong>${safeText(service.title)}</strong><small>${safeText(service.description)}</small></span><span class="service-meta">View details</span><span class="service-arrow" aria-hidden="true">↗</span></button>`;
   }).join("");
   const foundation = person.foundation
     ? `<div class="service-notice"><strong>${safeText(person.foundation)}</strong><br>${safeText(serviceFor("foundation").description)}</div>`
@@ -132,6 +227,9 @@ function showBookingForm(serviceId) {
       : serviceId === "fan"
         ? `<div class="form-field"><label for="request-quantity">Fan cards</label><input id="request-quantity" name="quantity" type="number" min="1" max="10" value="1" required></div><div class="form-field"><label for="request-note">Personalisation</label><input id="request-note" name="note" type="text" placeholder="Optional name or note"></div>`
         : `<div class="form-field full"><label for="request-amount">Donation amount (USD)</label><input id="request-amount" name="amount" type="number" min="1" step="1" placeholder="e.g. 25" required></div>`;
+  const priceNote = serviceId === "foundation"
+    ? ""
+    : `<div class="price-note"><span>Estimated total</span><strong id="booking-estimate">${money(servicePrice(selectedTalent, serviceId))}</strong></div>`;
   openModal(`
     <p class="eyebrow">${safeText(selectedTalent.name)} · ${safeText(service.title)}</p>
     <h2 id="modal-title">Let's make it <em>happen.</em></h2>
@@ -144,6 +242,7 @@ function showBookingForm(serviceId) {
         ${extraField}
         <div class="form-field full"><label for="request-message">Anything else we should know? <span>(optional)</span></label><textarea id="request-message" name="message" placeholder="Tell us what you have in mind"></textarea></div>
       </div>
+      ${priceNote}
       <button class="button button-dark form-submit" type="submit">Continue to payment <span aria-hidden="true">→</span></button>
     </form>
   `);
@@ -152,22 +251,61 @@ function showBookingForm(serviceId) {
 function showPayment(request) {
   currentRequest = request;
   const service = serviceFor(request.service);
+  const walletOptions = wallets.map((wallet, index) => `
+    <div class="wallet-choice">
+      <label class="wallet-select">
+        <input type="radio" name="walletId" value="${safeText(wallet.id)}" ${index === 0 ? "checked" : ""}>
+        <span class="wallet-details">
+          <strong>${safeText(wallet.currency)} <small>${safeText(wallet.network)}</small></strong>
+          <code>${safeText(wallet.address)}</code>
+        </span>
+      </label>
+      <button class="wallet-copy" type="button" data-copy-wallet="${safeText(wallet.id)}" aria-label="Copy ${safeText(wallet.currency)} wallet address">Copy address</button>
+    </div>
+  `).join("");
+  const noWallets = wallets.length === 0;
   openModal(`
-    <p class="eyebrow">Almost there · ${safeText(request.reference)}</p>
-    <h2 id="modal-title">Choose how to <em>pay.</em></h2>
-    <p class="modal-lead">Your request for ${safeText(request.personName)} will be held for management review.</p>
-    <div class="payment-summary"><span>${safeText(service.title)}</span><strong>${money(request.amount)}</strong></div>
+    <p class="eyebrow">Checkout · ${safeText(request.reference)}</p>
+    <h2 id="modal-title">Choose a <em>payment method.</em></h2>
+    <p class="modal-lead">Review your request and choose how you'd like to complete payment.</p>
+    <div class="checkout-summary">
+      <div><span>Experience</span><strong>${safeText(service.title)}</strong></div>
+      <div><span>For</span><strong>${safeText(request.personName)}</strong></div>
+      <div class="checkout-total"><span>Total due</span><strong>${money(request.amount)}</strong></div>
+    </div>
     <form id="payment-form">
-      <label class="payment-choice"><input type="radio" name="payment" value="bank" checked><span><strong>Bank transfer</strong><small>We'll email you the payment details to complete your transfer.</small></span></label>
-      <label class="payment-choice"><input type="radio" name="payment" value="card"><span><strong>Debit card</strong><small>Card payments are currently unavailable. We'll help you by email.</small></span></label>
-      <label class="payment-choice"><input type="radio" name="payment" value="crypto"><span><strong>Crypto</strong><small>Continue with an on-site crypto payment request.</small></span></label>
-      <div id="crypto-details" hidden>
-        <div class="inline-alert">Crypto checkout is in demo mode. A verified wallet and payment gateway must be configured before real funds can be accepted.</div>
-        <div class="crypto-address">${safeText(DEMO_WALLET)}</div>
-        <div class="form-field"><label for="tx-reference">Transaction reference / hash</label><input id="tx-reference" name="txReference" type="text" placeholder="Add your transfer reference" autocomplete="off"></div>
+      <p class="payment-section-label">Payment options</p>
+      <div class="payment-methods">
+        <label class="payment-choice">
+          <input type="radio" name="payment" value="bank">
+          <span class="method-icon" aria-hidden="true">↗</span>
+          <span><strong>Bank transfer</strong><small>Continue with a direct bank payment.</small></span>
+          <span class="method-tag">Bank</span>
+        </label>
+        <label class="payment-choice">
+          <input type="radio" name="payment" value="card">
+          <span class="method-icon" aria-hidden="true">▰</span>
+          <span><strong>Credit or debit card</strong><small>Continue with your preferred card.</small></span>
+          <span class="method-tag">Card</span>
+        </label>
+        <label class="payment-choice">
+          <input type="radio" name="payment" value="crypto">
+          <span class="method-icon" aria-hidden="true">₿</span>
+          <span><strong>Cryptocurrency</strong><small>Pay to a management wallet and submit the transaction reference.</small></span>
+          <span class="method-tag">Crypto</span>
+        </label>
       </div>
-      <div id="payment-error" class="inline-alert" hidden></div>
-      <button class="button button-dark form-submit" id="pay-submit" type="submit">Submit request for review <span aria-hidden="true">→</span></button>
+      <div id="payment-guidance" class="payment-guidance" role="status" hidden></div>
+      <div id="crypto-details" hidden>
+        <p class="payment-section-label">Choose a wallet</p>
+        ${noWallets
+          ? '<div class="inline-alert">Management has not added any crypto wallet addresses yet. Please choose another method or contact management.</div>'
+          : `<div class="wallet-options">${walletOptions}</div>
+            <div class="form-field crypto-reference-field"><label for="tx-reference">Transaction ID or hash</label><input id="tx-reference" name="txReference" type="text" placeholder="Enter your transaction reference" autocomplete="off"></div>
+            <p class="field-hint">Your request will remain pending while management verifies the transaction manually.</p>`}
+      </div>
+      <div id="payment-error" class="inline-alert" role="alert" hidden></div>
+      <button class="button button-dark form-submit" id="pay-submit" type="submit" disabled>Choose a payment method</button>
     </form>
   `);
 }
@@ -178,19 +316,41 @@ function makeReference() {
   return `NB-${stamp}-${rand}`;
 }
 
-function finishRequest(request, paymentMethod, txReference) {
-  request.paymentMethod = paymentMethod;
-  request.txReference = txReference || "";
-  request.status = "Pending";
-  request.createdAt = new Date().toISOString();
-  requests.unshift(request);
-  saveStorage(STORAGE_KEYS.requests, requests);
+async function createPendingRequest(request) {
+  const response = await fetch("/api/requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request })
+  });
+  let result = {};
+  try {
+    result = await response.json();
+  } catch (error) {
+    console.error("Unable to read request response.", error);
+  }
+  if (!response.ok) {
+    throw new Error(result.error || `Request could not be saved (${response.status}).`);
+  }
+  return result;
 }
 
-function showPending(request, emailNeeded = false) {
+function managementEmailHref(request) {
+  const recipient = MANAGEMENT_EMAIL.split("@").map((part) => encodeURIComponent(part)).join("@");
+  const subject = `Payment details for ${request.reference}`;
+  const body = `Hello,\n\nI have a pending ${serviceFor(request.service).title} request for ${request.personName}.\nReference: ${request.reference}\nAmount: ${money(request.amount)}\n\nPlease send me the payment details so I can complete payment.\n\nThank you,\n${request.customerName}`;
+  return `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+function showPending(request, emailNeeded = false, notificationSent = false) {
+  const emailHref = managementEmailHref(request);
+  const emailStatus = notificationSent
+    ? `A status update was sent to <strong>${safeText(request.email)}</strong>.`
+    : `We couldn't send a status email to <strong>${safeText(request.email)}</strong>.`;
   const detail = emailNeeded
-    ? `<div class="inline-alert">Bank and debit card payments aren't available on the website right now. Email <a href="mailto:${MANAGEMENT_EMAIL}?subject=${encodeURIComponent(`Payment details for ${request.reference}`)}&body=${encodeURIComponent(`Hello,\\n\\nI have a pending ${serviceFor(request.service).title} request for ${request.personName}.\\nReference: ${request.reference}\\nAmount: ${money(request.amount)}\\n\\nPlease send me the payment details.\\n\\nThank you,\\n${request.customerName}`)}">${MANAGEMENT_EMAIL}</a> to arrange payment. Your request will stay pending until management reviews it.</div>`
-    : `<div class="inline-alert">Your request is waiting for management to verify the payment reference. You'll hear from us at <strong>${safeText(request.email)}</strong> once it's reviewed.</div>`;
+    ? `<div class="inline-alert">Your request is saved as pending. ${emailStatus} Complete your ${request.paymentMethod === "bank" ? "bank transfer" : "card"} payment with management by email; the request will stay pending until the team confirms or rejects it.</div>
+       <a class="button button-dark form-submit email-action" href="${safeText(emailHref)}">Open email to management <span aria-hidden="true">↗</span></a>`
+    : `<div class="inline-alert">Your request is pending while management reviews the transaction reference. ${emailStatus}</div>
+       ${notificationSent ? "" : `<a class="button button-dark form-submit email-action" href="${safeText(emailHref)}">Contact management by email <span aria-hidden="true">↗</span></a>`}`;
   openModal(`
     <div class="success-mark" aria-hidden="true">✓</div>
     <p class="eyebrow">Request received</p>
@@ -242,7 +402,13 @@ document.querySelector(".main-nav").addEventListener("click", (event) => {
   }
 });
 
-modalContent.addEventListener("click", (event) => {
+modalContent.addEventListener("click", async (event) => {
+  const copyButton = event.target.closest("[data-copy-wallet]");
+  if (copyButton) {
+    event.preventDefault();
+    await copyWalletAddress(copyButton.dataset.copyWallet);
+    return;
+  }
   const serviceButton = event.target.closest("[data-service]");
   if (serviceButton) showBookingForm(serviceButton.dataset.service);
   if (event.target.closest("#done-button")) closeModal();
@@ -250,18 +416,36 @@ modalContent.addEventListener("click", (event) => {
 modalContent.addEventListener("change", (event) => {
   if (event.target.name === "payment") {
     const isCrypto = event.target.value === "crypto";
-    document.querySelector("#crypto-details").hidden = !isCrypto;
-    document.querySelector("#payment-error").hidden = true;
-    document.querySelector("#pay-submit").textContent = isCrypto ? "Submit crypto reference" : "Submit request for review →";
+    const cryptoDetails = document.querySelector("#crypto-details");
+    const guidance = document.querySelector("#payment-guidance");
+    const submitButton = document.querySelector("#pay-submit");
+    const hasWallets = modalContent.querySelector('input[name="walletId"]') !== null;
+    const txReferenceField = modalContent.querySelector("#tx-reference");
+    cryptoDetails.hidden = !isCrypto;
+    if (txReferenceField) txReferenceField.required = isCrypto && hasWallets;
+    guidance.hidden = isCrypto;
+    submitButton.disabled = isCrypto && !hasWallets;
+    if (isCrypto) {
+      submitButton.textContent = hasWallets ? "Submit crypto reference →" : "Crypto wallets not available";
+    } else {
+      const methodName = event.target.value === "bank" ? "bank transfer" : "card payment";
+      guidance.textContent = `Online ${methodName} checkout isn't active yet. Continue to email management; your request will stay pending until payment is confirmed.`;
+      submitButton.textContent = "Continue by email →";
+    }
   }
 });
-modalContent.addEventListener("submit", (event) => {
+modalContent.addEventListener("input", (event) => {
+  if (event.target.id !== "request-quantity") return;
+  const amount = servicePrice(selectedTalent, selectedService) * Math.max(1, Number(event.target.value) || 1);
+  document.querySelector("#booking-estimate").textContent = money(amount);
+});
+modalContent.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
   if (form.id === "booking-form") {
     const values = Object.fromEntries(new FormData(form).entries());
     const multiplier = selectedService === "fan" ? Math.max(1, Number(values.quantity)) : 1;
-    const amount = selectedService === "foundation" ? Number(values.amount) : serviceFor(selectedService).price * multiplier;
+    const amount = selectedService === "foundation" ? Number(values.amount) : servicePrice(selectedTalent, selectedService) * multiplier;
     if (!Number.isFinite(amount) || amount <= 0) {
       showToast("Please enter a valid amount.");
       return;
@@ -277,17 +461,55 @@ modalContent.addEventListener("submit", (event) => {
   if (form.id === "payment-form") {
     const paymentMethod = new FormData(form).get("payment");
     const txReference = String(new FormData(form).get("txReference") || "").trim();
+    if (!paymentMethod) {
+      showToast("Choose a payment method to continue.");
+      return;
+    }
     if (paymentMethod === "crypto" && !txReference) {
       const field = form.querySelector("#tx-reference");
+      if (!field) {
+        showToast("Management has not added a crypto wallet yet.");
+        return;
+      }
       field.setCustomValidity("Add your payment reference to continue.");
       field.reportValidity();
       field.addEventListener("input", () => field.setCustomValidity(""), { once: true });
       return;
     }
-    finishRequest(currentRequest, paymentMethod, txReference);
-    showPending(currentRequest, paymentMethod !== "crypto");
+    if (paymentMethod === "crypto") {
+      const walletId = new FormData(form).get("walletId");
+      const wallet = wallets.find((entry) => entry.id === walletId);
+      if (!wallet) {
+        showToast("Choose a listed crypto wallet.");
+        return;
+      }
+      currentRequest.wallet = { currency: wallet.currency, network: wallet.network, address: wallet.address };
+    }
+    const request = currentRequest;
+    request.paymentMethod = paymentMethod;
+    request.txReference = txReference;
+    const submitButton = form.querySelector("#pay-submit");
+    const errorMessage = form.querySelector("#payment-error");
+    submitButton.disabled = true;
+    submitButton.textContent = "Saving your request…";
+    errorMessage.hidden = true;
+    try {
+      const result = await createPendingRequest(request);
+      Object.assign(request, result.request);
+      if (!modalBackdrop.hidden && currentRequest === request) {
+        showPending(request, paymentMethod !== "crypto", result.emailSent === true);
+      }
+    } catch (error) {
+      console.error("Unable to save fan request.", error);
+      errorMessage.textContent = error.message || "Your request couldn't be saved. Please try again.";
+      errorMessage.hidden = false;
+      submitButton.disabled = false;
+      submitButton.textContent = paymentMethod === "crypto" ? "Submit crypto reference →" : "Continue by email →";
+    }
   }
 });
 
 document.querySelector("#current-year").textContent = new Date().getFullYear();
 renderTalent();
+loadCatalog();
+window.requestAnimationFrame(hideLoadingScreen);

@@ -1,12 +1,12 @@
-const runtimeConfig = window.NorthbridgeRuntimeConfig || {};
+const runtimeConfig = typeof window !== "undefined" ? window.NorthbridgeRuntimeConfig || {} : {};
 
-window.NorthbridgeData = {
+const northbridgeData = {
   storageKeys: {
     talent: "northbridge-talent-v1",
-    requests: "northbridge-requests-v1"
+    requests: "northbridge-requests-v1",
+    wallets: "northbridge-crypto-wallets-v1"
   },
   managementEmail: runtimeConfig.managementEmail || "management@example.com",
-  demoWallet: runtimeConfig.cryptoWalletAddress || "Configure a verified wallet before use",
   placeholderImage: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=900&q=80",
   initialTalent: [
     {
@@ -47,9 +47,12 @@ window.NorthbridgeData = {
     }
   ],
   services: {
-    show: { title: "Book for a show", description: "Bring your occasion to life with a personal appearance.", price: 25000, priceLabel: "From $25,000" },
-    meet: { title: "Meet & greet", description: "A little face time, a good conversation, a memory to keep.", price: 450, priceLabel: "From $450" },
-    fan: { title: "Get a fan card", description: "A little something to celebrate the person you love.", price: 15, priceLabel: "From $15" },
-    foundation: { title: "Support the foundation", description: "Your contribution goes towards the work they're building.", price: 0, priceLabel: "Choose an amount" }
+    show: { title: "Book for a show", description: "Bring your occasion to life with a personal appearance.", price: 25000 },
+    meet: { title: "Meet & greet", description: "A little face time, a good conversation, a memory to keep.", price: 450 },
+    fan: { title: "Get a fan card", description: "A little something to celebrate the person you love.", price: 15 },
+    foundation: { title: "Support the foundation", description: "Your contribution goes towards the work they're building.", price: 0 }
   }
 };
+
+if (typeof window !== "undefined") window.NorthbridgeData = northbridgeData;
+if (typeof module !== "undefined" && module.exports) module.exports = northbridgeData;
