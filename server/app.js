@@ -37,6 +37,7 @@ app.use((request, response) => {
 });
 app.use((error, request, response, next) => {
   console.error("Request failed:", error.code || error.name || "ApplicationError");
+  console.log("Request failed:", error);
   if (response.headersSent) {
     next(error);
     return;

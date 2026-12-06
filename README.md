@@ -97,7 +97,3 @@ The public [privacy notice](./public/privacy.html) and [payment policy](./public
 - [x] Public and management pages use the same MongoDB catalog across browsers; browser storage is only a catalog cache and migration source.
 - [x] `.env` configuration, `.env.example`, and Git ignore rules.
 - [x] Express server split into app, routes, controller, and environment modules.
-
-## Remaining before production
-
-- [ ] Install MongoDB Database Tools, configure local encrypted backups and Windows scheduled tasks, and verify a restore.
