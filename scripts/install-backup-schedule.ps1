@@ -30,8 +30,8 @@ if ($keyLine) {
 
 $powershellPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 $runnerPath = Join-Path $repositoryRoot "scripts\run-backup.ps1"
-$backupCommand = '"{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}" backup' -f $powershellPath, $runnerPath
-$verifyCommand = '"{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}" verify' -f $powershellPath, $runnerPath
+$backupCommand = '\"{0}\" -NoProfile -ExecutionPolicy Bypass -File \"{1}\" backup' -f $powershellPath, $runnerPath
+$verifyCommand = '\"{0}\" -NoProfile -ExecutionPolicy Bypass -File \"{1}\" verify' -f $powershellPath, $runnerPath
 
 & schtasks.exe /Create /TN "Northbridge MongoDB Backup" /TR $backupCommand /SC WEEKLY /D SUN /ST 02:15 /F /IT
 if ($LASTEXITCODE -ne 0) {
