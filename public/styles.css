@@ -366,18 +366,6 @@ h2 em {
   border-top: 1px solid #878980;
 }
 
-.hero-index {
-  position: absolute;
-  right: 0;
-  bottom: -27px;
-  font: 600 10px var(--display);
-}
-
-.hero-index span {
-  color: #a4a49a;
-  margin: 0 3px;
-}
-
 .hero-orbit {
   position: absolute;
   z-index: -1;
