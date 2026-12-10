@@ -71,16 +71,6 @@ router.delete("/admin/talent/:id", requireSameOrigin, requireAdmin, async (reque
     response.status(404).json({ error: "That talent profile could not be found." });
     return;
   }
-  // if (talent.imagePublicId) {
-  //   try {
-  //     const result = await cloudinaryService.deletePortrait(talent.imagePublicId);
-  //     if (!["ok", "not found"].includes(result.result)) throw new Error("Cloudinary did not confirm portrait removal.");
-  //   } catch (error) {
-  //     logCatalogFailure("portrait deletion", error);
-  //     response.status(502).json({ error: "The portrait could not be removed from Cloudinary, so the profile was kept." });
-  //     return;
-  //   }
-  // }
   if (talent.imagePublicId) {
   try {
     const result = await cloudinaryService.deletePortrait(talent.imagePublicId);
