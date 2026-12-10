@@ -71,16 +71,35 @@ router.delete("/admin/talent/:id", requireSameOrigin, requireAdmin, async (reque
     response.status(404).json({ error: "That talent profile could not be found." });
     return;
   }
+  // if (talent.imagePublicId) {
+  //   try {
+  //     const result = await cloudinaryService.deletePortrait(talent.imagePublicId);
+  //     if (!["ok", "not found"].includes(result.result)) throw new Error("Cloudinary did not confirm portrait removal.");
+  //   } catch (error) {
+  //     logCatalogFailure("portrait deletion", error);
+  //     response.status(502).json({ error: "The portrait could not be removed from Cloudinary, so the profile was kept." });
+  //     return;
+  //   }
+  // }
   if (talent.imagePublicId) {
-    try {
-      const result = await cloudinaryService.deletePortrait(talent.imagePublicId);
-      if (!["ok", "not found"].includes(result.result)) throw new Error("Cloudinary did not confirm portrait removal.");
-    } catch (error) {
-      logCatalogFailure("portrait deletion", error);
-      response.status(502).json({ error: "The portrait could not be removed from Cloudinary, so the profile was kept." });
-      return;
+  try {
+    const result = await cloudinaryService.deletePortrait(talent.imagePublicId);
+    if (!["ok", "not found"].includes(result?.result)) {
+      throw new Error(`Unexpected Cloudinary result: ${JSON.stringify(result)}`);
     }
+  } catch (error) {
+    console.error("Portrait deletion failed:", {
+      publicId: talent.imagePublicId,
+      message: error?.message,
+      raw: error,
+    });
+    logCatalogFailure("portrait deletion", error);
+    response.status(502).json({
+      error: "The portrait could not be removed from Cloudinary, so the profile was kept.",
+    });
+    return;
   }
+}
   if (!await catalogStore.deleteTalent(talent.id)) {
     response.status(409).json({ error: "The talent profile changed before it could be removed. Refresh and try again." });
     return;
