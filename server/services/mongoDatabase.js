@@ -15,7 +15,7 @@ function getMongoClient() {
     throw error;
   }
   if (!clientPromise) {
-    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, maxPoolSize: 10 });
+    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, maxPoolSize: 10 });
     clientPromise = client.connect().then(() => client).catch((error) => {
       clientPromise = null;
       throw error;

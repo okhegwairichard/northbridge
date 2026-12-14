@@ -62,11 +62,13 @@ async function verifyTransaction(txId, network = "bitcoin") {
   // 2. Network-specific blockchain queries
   // A) Bitcoin
   if (netLabel.includes("btc") || netLabel.includes("bitcoin")) {
+    // Bitcoin txids are canonical lowercase hex; normalize in case a wallet/copied ID has uppercase
+    const btcTxId = normalizedTxId.toLowerCase();
     const baseUrl = getMempoolApiUrl();
     try {
-      const response = await fetch(`${baseUrl}/tx/${normalizedTxId}/status`, { signal: AbortSignal.timeout(6000) });
+      const response = await fetch(`${baseUrl}/tx/${btcTxId}/status`, { signal: AbortSignal.timeout(6000) });
       if (response.status === 404) {
-        return { found: false, confirmed: false, confirmations: 0, txid: normalizedTxId };
+        return { found: false, confirmed: false, confirmations: 0, txid: btcTxId };
       }
       if (response.ok) {
         const data = await response.json();
@@ -74,14 +76,33 @@ async function verifyTransaction(txId, network = "bitcoin") {
           found: true,
           confirmed: Boolean(data.confirmed),
           confirmations: Number(data.confirmations) || (data.confirmed ? 1 : 0),
-          txid: normalizedTxId
+          txid: btcTxId
         };
       }
+      console.warn(`Mempool.space API returned non-OK status: ${response.status}`);
     } catch (error) {
       console.warn("Bitcoin transaction lookup error:", error.message);
-      // Fallback for valid BTC hash format when API timed out or errored
-      return { found: true, confirmed: false, confirmations: 0, txid: normalizedTxId, unverified: true };
     }
+    // Fallback explorer before giving up (handles mempool.space outages/regional blocks)
+    try {
+      const blockstreamResponse = await fetch(`https://blockstream.info/api/tx/${btcTxId}/status`, { signal: AbortSignal.timeout(6000) });
+      if (blockstreamResponse.ok) {
+        const data = await blockstreamResponse.json();
+        return {
+          found: true,
+          confirmed: Boolean(data.confirmed),
+          confirmations: Number(data.confirmations) || (data.confirmed ? 1 : 0),
+          txid: btcTxId
+        };
+      }
+      if (blockstreamResponse.status === 404) {
+        return { found: false, confirmed: false, confirmations: 0, txid: btcTxId };
+      }
+    } catch (error) {
+      console.warn("Blockstream BTC fallback error:", error.message);
+    }
+    // Both explorers unreachable - valid BTC hash format: allow for manual review
+    return { found: true, confirmed: false, confirmations: 0, txid: btcTxId, unverified: true };
   }
 
   // B) Ethereum / EVM Networks (0x... 66 chars)
@@ -147,49 +168,62 @@ async function verifyTransaction(txId, network = "bitcoin") {
 
   // C) TRON (TRX / TRC-20)
   if (netLabel.includes("tron") || netLabel.includes("trc")) {
+    // TronGrid is primary
     try {
-      // Use TronGrid public API as primary, with Tronscan as backup
       const gridResponse = await fetch(`https://trongrid.org/trongrid/v1/transactions/${normalizedTxId}`, {
-        headers: { "TRON-GUID": "true" },
+        headers: {
+          "TRON-GUID": "true",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        },
         signal: AbortSignal.timeout(6000)
       });
       if (gridResponse.ok) {
         const data = await gridResponse.json();
         const txData = data?.data?.[0];
-        if (!txData) {
+        if (txData) {
+          const confirmed = txData.confirmed === true || txData.receipt?.result === "SUCCESS";
+          return {
+            found: true,
+            confirmed,
+            confirmations: confirmed ? 1 : 0,
+            txid: normalizedTxId
+          };
+        } else if (data?.success && data?.data?.length === 0) {
+          // Transaction explicitly not found in TronGrid
           return { found: false, confirmed: false, confirmations: 0, txid: normalizedTxId };
         }
-        const confirmed = txData.confirmed === true || txData.receipt?.result === "SUCCESS";
-        return {
-          found: true,
-          confirmed,
-          confirmations: confirmed ? 1 : 0,
-          txid: normalizedTxId
-        };
       }
+    } catch (error) {
+      console.warn("TronGrid lookup error:", error.message);
+    }
 
-      // Fallback to Tronscan API
-      const tronResponse = await fetch(`https://api.tronscan.org/api/transaction-info?hash=${normalizedTxId}`, { signal: AbortSignal.timeout(6000) });
+    // Fallback to Tronscan API
+    try {
+      const tronResponse = await fetch(`https://api.tronscan.org/api/transaction-info?hash=${normalizedTxId}`, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        },
+        signal: AbortSignal.timeout(6000)
+      });
       if (tronResponse.ok) {
         const data = await tronResponse.json();
-        if (!data || Object.keys(data).length === 0 || data.notFound) {
+        if (data && Object.keys(data).length > 0 && !data.notFound) {
+          const confirmed = data.confirmed === true || data.contractRet === "SUCCESS";
+          return {
+            found: true,
+            confirmed,
+            confirmations: confirmed ? 1 : 0,
+            txid: normalizedTxId
+          };
+        } else if (data && (data.notFound || Object.keys(data).length === 0)) {
           return { found: false, confirmed: false, confirmations: 0, txid: normalizedTxId };
         }
-        const confirmed = data.confirmed === true || data.contractRet === "SUCCESS";
-        return {
-          found: true,
-          confirmed,
-          confirmations: confirmed ? 1 : 0,
-          txid: normalizedTxId
-        };
       }
-      console.warn(`TRON API returned non-OK status: ${tronResponse.status}`);
     } catch (error) {
-      console.warn("TRON transaction lookup error:", error.message);
-      // Valid TRON hash format: allow as pending manual review if APIs were unreachable
-      return { found: true, confirmed: false, confirmations: 0, txid: normalizedTxId, unverified: true };
+      console.warn("Tronscan fallback error:", error.message);
     }
-    // If both TronGrid and Tronscan failed without exception, allow for manual review
+
+    // If both failed or timed out, allow as unverified for manual review
     return { found: true, confirmed: false, confirmations: 0, txid: normalizedTxId, unverified: true };
   }
 
@@ -198,7 +232,10 @@ async function verifyTransaction(txId, network = "bitcoin") {
     try {
       const solResponse = await fetch("https://api.mainnet-beta.solana.com", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSignatureStatuses", params: [[normalizedTxId]] }),
         signal: AbortSignal.timeout(6000)
       });
