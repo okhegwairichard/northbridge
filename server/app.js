@@ -1,4 +1,5 @@
 const express = require("express");
+const path = require("node:path");
 const adminRoutes = require("./routes/adminRoutes");
 const apiRoutes = require("./routes/apiRoutes");
 const catalogRoutes = require("./routes/catalogRoutes");
@@ -6,6 +7,8 @@ const imageRoutes = require("./routes/imageRoutes");
 const { adminApiLimit } = require("./middleware/rateLimit");
 const publicRoutes = require("./routes/publicRoutes");
 const { healthCheck } = require("./controllers/healthController");
+
+const publicDirectory = path.resolve(__dirname, "../public");
 
 const app = express();
 const trustProxyHops = Number(process.env.TRUST_PROXY || 0);
@@ -33,7 +36,12 @@ app.use("/api", imageRoutes);
 app.use("/admin", adminRoutes);
 app.use("/", publicRoutes);
 app.use((request, response) => {
-  response.status(404).type("text/plain").send("Not found");
+  response.status(404).type("text/html").sendFile(path.join(publicDirectory, "404.html"), (error) => {
+    if (error) {
+      console.error("404 page error:", error);
+      response.status(404).type("text/plain").send("Not found");
+    }
+  });
 });
 app.use((error, request, response, next) => {
   console.error("Request failed:", error.code || error.name || "ApplicationError");
@@ -47,7 +55,13 @@ app.use((error, request, response, next) => {
     response.status(503).json({ error: "MongoDB is unavailable. Check MONGODB_URI and make sure the database server is running." });
     return;
   }
-  response.status(500).type("text/plain").send("Internal server error");
+  // Return JSON for API routes to avoid JSON parse errors on client
+  const isApiRequest = request.originalUrl.startsWith("/api/");
+  if (isApiRequest) {
+    response.status(500).json({ error: "Internal server error. Please try again later." });
+  } else {
+    response.status(500).type("text/plain").send("Internal server error");
+  }
 });
 
 module.exports = app;

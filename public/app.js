@@ -31,6 +31,7 @@ let activeFilter = "All";
 let selectedTalent = null;
 let selectedService = null;
 let currentRequest = null;
+let savedRequest = null;
 let toastTimer;
 
 const modalBackdrop = document.querySelector("#modal-backdrop");
@@ -185,6 +186,7 @@ function closeModal() {
   document.body.style.overflow = "";
   selectedService = null;
   currentRequest = null;
+  savedRequest = null;
 }
 
 function hideLoadingScreen() {
@@ -217,16 +219,16 @@ function showProfile(person) {
   `);
 }
 
-function showBookingForm(serviceId) {
+function showBookingForm(serviceId, savedDetails = {}) {
   selectedService = serviceId;
   const service = serviceFor(serviceId);
   const extraField = serviceId === "show"
-    ? `<div class="form-field"><label for="request-date">Event date</label><input id="request-date" name="date" type="date" required></div><div class="form-field"><label for="request-city">Event city</label><input id="request-city" name="city" type="text" placeholder="e.g. New York" required></div>`
+    ? `<div class="form-field"><label for="request-date">Event date</label><input id="request-date" name="date" type="date" required value="${safeText(savedDetails.date || "")}"></div><div class="form-field"><label for="request-city">Event city</label><input id="request-city" name="city" type="text" placeholder="e.g. New York" required value="${safeText(savedDetails.city || "")}"></div>`
     : serviceId === "meet"
-      ? `<div class="form-field"><label for="request-date">Preferred date</label><input id="request-date" name="date" type="date" required></div><div class="form-field"><label for="request-guests">Number of guests</label><input id="request-guests" name="guests" type="number" min="1" max="10" value="1" required></div>`
+      ? `<div class="form-field"><label for="request-date">Preferred date</label><input id="request-date" name="date" type="date" required value="${safeText(savedDetails.date || "")}"></div><div class="form-field"><label for="request-guests">Number of guests</label><input id="request-guests" name="guests" type="number" min="1" max="10" value="${safeText(savedDetails.guests || "1")}" required></div>`
       : serviceId === "fan"
-        ? `<div class="form-field"><label for="request-quantity">Fan cards</label><input id="request-quantity" name="quantity" type="number" min="1" max="10" value="1" required></div><div class="form-field"><label for="request-note">Personalisation</label><input id="request-note" name="note" type="text" placeholder="Optional name or note"></div>`
-        : `<div class="form-field full"><label for="request-amount">Donation amount (USD)</label><input id="request-amount" name="amount" type="number" min="1" step="1" placeholder="e.g. 25" required></div>`;
+        ? `<div class="form-field"><label for="request-quantity">Fan cards</label><input id="request-quantity" name="quantity" type="number" min="1" max="10" value="${safeText(savedDetails.quantity || "1")}" required></div><div class="form-field"><label for="request-note">Personalisation</label><input id="request-note" name="note" type="text" placeholder="Optional name or note" value="${safeText(savedDetails.note || "")}"></div>`
+        : `<div class="form-field full"><label for="request-amount">Donation amount (USD)</label><input id="request-amount" name="amount" type="number" min="1" step="1" placeholder="e.g. 25" required value="${safeText(savedDetails.amount || "")}"></div>`;
   const priceNote = serviceId === "foundation"
     ? ""
     : `<div class="price-note"><span>Estimated total</span><strong id="booking-estimate">${money(servicePrice(selectedTalent, serviceId))}</strong></div>`;
@@ -236,20 +238,26 @@ function showBookingForm(serviceId) {
     <p class="modal-lead">${safeText(service.description)} Share a few details to get started.</p>
     <form id="booking-form">
       <div class="form-grid">
-        <div class="form-field"><label for="fan-name">Your name</label><input id="fan-name" name="name" autocomplete="name" required></div>
-        <div class="form-field"><label for="fan-email">Email address</label><input id="fan-email" name="email" type="email" autocomplete="email" required></div>
-        <div class="form-field full"><label for="fan-phone">Phone number</label><input id="fan-phone" name="phone" type="tel" autocomplete="tel" required></div>
+        <div class="form-field"><label for="fan-name">Your name</label><input id="fan-name" name="name" autocomplete="name" required value="${safeText(savedDetails.name || "")}"></div>
+        <div class="form-field"><label for="fan-email">Email address</label><input id="fan-email" name="email" type="email" autocomplete="email" required value="${safeText(savedDetails.email || "")}"></div>
+        <div class="form-field full"><label for="fan-phone">Phone number</label><input id="fan-phone" name="phone" type="tel" autocomplete="tel" required value="${safeText(savedDetails.phone || "")}"></div>
         ${extraField}
-        <div class="form-field full"><label for="request-message">Anything else we should know? <span>(optional)</span></label><textarea id="request-message" name="message" placeholder="Tell us what you have in mind"></textarea></div>
+        <div class="form-field full"><label for="request-message">Anything else we should know? <span>(optional)</span></label><textarea id="request-message" name="message" placeholder="Tell us what you have in mind">${safeText(savedDetails.message || "")}</textarea></div>
       </div>
       ${priceNote}
       <button class="button button-dark form-submit" type="submit">Continue to payment <span aria-hidden="true">→</span></button>
     </form>
   `);
+  if (savedDetails.quantity) {
+    const estimate = document.querySelector("#booking-estimate");
+    if (estimate) estimate.textContent = money(servicePrice(selectedTalent, serviceId) * Math.max(1, Number(savedDetails.quantity) || 1));
+  }
 }
 
 function showPayment(request) {
   currentRequest = request;
+  savedRequest = { ...request, details: { ...(request.details || {}) } };
+  selectedService = request.service;
   const service = serviceFor(request.service);
   const walletOptions = wallets.map((wallet, index) => `
     <div class="wallet-choice">
@@ -305,7 +313,10 @@ function showPayment(request) {
             <p class="field-hint">Your request will remain pending while management verifies the transaction manually.</p>`}
       </div>
       <div id="payment-error" class="inline-alert" role="alert" hidden></div>
-      <button class="button button-dark form-submit" id="pay-submit" type="submit" disabled>Choose a payment method</button>
+      <div class="payment-actions">
+        <button class="button button-secondary back-to-booking" type="button">← Back to booking</button>
+        <button class="button button-dark form-submit" id="pay-submit" type="submit" disabled>Choose a payment method</button>
+      </div>
     </form>
   `);
 }
@@ -412,6 +423,17 @@ modalContent.addEventListener("click", async (event) => {
   const serviceButton = event.target.closest("[data-service]");
   if (serviceButton) showBookingForm(serviceButton.dataset.service);
   if (event.target.closest("#done-button")) closeModal();
+  // Handle "Back to booking" button
+  const backButton = event.target.closest(".back-to-booking");
+  if (backButton) {
+    event.preventDefault();
+    if (savedRequest) {
+      const person = talent.find((entry) => entry.id === savedRequest.personId);
+      if (person) selectedTalent = person;
+      showBookingForm(savedRequest.service, savedRequest.details || {});
+    }
+    return;
+  }
 });
 modalContent.addEventListener("change", (event) => {
   if (event.target.name === "payment") {
@@ -450,8 +472,10 @@ modalContent.addEventListener("submit", async (event) => {
       showToast("Please enter a valid amount.");
       return;
     }
+    // Reuse existing reference if we already have a saved request
+    const reference = savedRequest?.reference || makeReference();
     const request = {
-      reference: makeReference(), customerName: values.name.trim(), email: values.email.trim(),
+      reference, customerName: values.name.trim(), email: values.email.trim(),
       phone: values.phone.trim(), personId: selectedTalent.id, personName: selectedTalent.name,
       service: selectedService, amount, details: values, status: "Draft"
     };

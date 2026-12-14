@@ -1,8 +1,11 @@
 const express = require("express");
-const { sendNotification } = require("../services/emailService");
+const { sendNotification, sendAdminOtp, verifyOtp, clearAdminOtp } = require("../services/emailService");
 const requestStore = require("../services/requestStore");
+const mempoolService = require("../services/mempoolService");
 const { login, logout, requireAdmin, requireSameOrigin, sessionStatus } = require("../middleware/adminAuth");
 const { adminEmailLimit, loginLimit, pendingEmailLimit, recipientEmailLimit } = require("../middleware/rateLimit");
+const { createHash, randomBytes } = require("node:crypto");
+const { getCollection } = require("../services/mongoDatabase");
 
 const router = express.Router();
 const services = new Set(["show", "meet", "fan", "foundation"]);
@@ -114,6 +117,82 @@ async function sendAndRecord(request, status) {
 router.get("/admin/session", sessionStatus);
 router.post("/admin/login", requireSameOrigin, loginLimit, login);
 router.post("/admin/logout", requireSameOrigin, logout);
+
+// OTP verification endpoints
+const COOKIE_NAME = "northbridge_admin_session";
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+function getSessionToken(request) {
+  const cookies = String(request.headers.cookie || "").split(";");
+  const cookie = cookies.map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE_NAME}=`));
+  if (!cookie) return null;
+  const token = cookie.slice(COOKIE_NAME.length + 1);
+  return /^[a-f0-9]{64}$/.test(token) ? token : null;
+}
+
+function hashSessionToken(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+router.post("/admin/verify-otp", requireSameOrigin, async (request, response) => {
+  const { sessionId, otp } = request.body || {};
+  if (!sessionId || !otp) {
+    response.status(400).json({ error: "Session ID and OTP are required." });
+    return;
+  }
+
+  const otpValid = verifyOtp(sessionId, String(otp));
+  if (!otpValid) {
+    response.status(401).json({ error: "Invalid or expired verification code." });
+    return;
+  }
+
+  // OTP verified - create session
+  let token;
+  try {
+    token = randomBytes(32).toString("hex");
+  } catch (cryptoError) {
+    console.error("Token generation error:", cryptoError);
+    response.status(500).json({ error: "Failed to generate session token." });
+    return;
+  }
+
+  try {
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    const sessions = await getCollection("adminSessions");
+    await sessions.insertOne({ _id: hashSessionToken(token), expiresAt });
+    const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+    response.set("Set-Cookie", `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}${secure}`);
+    response.json({ authenticated: true });
+  } catch (error) {
+    console.error("OTP verification error:", error);
+    response.status(500).json({ error: "Could not create admin session. Check MongoDB configuration." });
+  }
+});
+
+router.post("/admin/resend-otp", requireSameOrigin, async (request, response) => {
+  const { sessionId } = request.body || {};
+  if (!sessionId) {
+    response.status(400).json({ error: "Session ID is required." });
+    return;
+  }
+
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  if (!adminEmail) {
+    response.status(500).json({ error: "Admin email is not configured for OTP resending." });
+    return;
+  }
+
+  // Verify the session ID is valid format and clear existing OTP
+  try {
+    clearAdminOtp(sessionId);
+    await sendAdminOtp(adminEmail, sessionId);
+    response.json({ message: "New verification code sent." });
+  } catch (error) {
+    console.error("OTP resend error:", error);
+    response.status(500).json({ error: "Could not resend verification code. Check SMTP configuration." });
+  }
+});
 router.get("/admin/requests/:reference/export", requireAdmin, async (request, response) => {
   const fanRequest = await requestStore.getRequest(request.params.reference);
   if (!fanRequest) {
@@ -136,6 +215,42 @@ router.post("/requests", requireSameOrigin, pendingEmailLimit, recipientEmailLim
     return;
   }
 
+  // For crypto payments, verify transaction before creating request
+  let txStatus = null;
+  if (fanRequest.paymentMethod === "crypto" && fanRequest.txReference) {
+    const txId = fanRequest.txReference.trim();
+    const walletNetwork = fanRequest.wallet?.network || "bitcoin";
+
+    // Check if this transaction ID has already been used by any request
+    const existingTxRequest = await requestStore.getRequestByTxReference(txId);
+    if (existingTxRequest) {
+      // Same reference can be used for updates of the same request
+      if (existingTxRequest.reference === fanRequest.reference) {
+        // This is an update to the same reference, allow it
+      } else {
+        response.status(409).json({
+          error: "This transaction ID has already been used for another request. Each transaction ID can only be used once."
+        });
+        return;
+      }
+    }
+
+    try {
+      txStatus = await mempoolService.verifyTransaction(txId, walletNetwork);
+      if (!txStatus.found) {
+        // Reject fake/random transaction IDs - do not save the request
+        response.status(400).json({
+          error: "ID was not found. Please copy the original transaction ID from your wallet and try again."
+        });
+        return;
+      }
+    } catch (error) {
+      console.error("Mempool verification error:", error);
+      // If verification fails but format is valid, keep requesting Pending for manual review
+      txStatus = { found: true, confirmed: false, confirmations: 0, unverified: true };
+    }
+  }
+
   let result;
   try {
     result = await requestStore.createRequest(fanRequest);
@@ -151,9 +266,36 @@ router.post("/requests", requireSameOrigin, pendingEmailLimit, recipientEmailLim
     return;
   }
 
-  const emailSent = result.request.emailNotifications?.Pending === "Sent"
+  // Determine email status: auto-confirm if crypto transaction is confirmed
+  let emailStatus = "Pending";
+  if (txStatus && txStatus.found && txStatus.confirmed && txStatus.confirmations >= 1) {
+    await requestStore.setRequestStatus(fanRequest.reference, "Confirmed");
+    emailStatus = "Confirmed";
+  }
+
+  // Add transaction verification status for crypto, send appropriate email
+  let emailSent;
+  if (fanRequest.paymentMethod === "crypto" && fanRequest.txReference) {
+    const savedRequest = await requestStore.getRequest(fanRequest.reference);
+    emailSent = savedRequest.emailNotifications?.[emailStatus] === "Sent"
+      ? true
+      : await sendAndRecord(savedRequest, emailStatus);
+    response.status(result.created ? 201 : 200).json({
+      request: savedRequest,
+      emailSent,
+      txVerification: {
+        found: txStatus.found,
+        confirmed: txStatus.confirmed,
+        confirmations: txStatus.confirmations,
+        network: fanRequest.wallet?.network || "bitcoin"
+      }
+    });
+    return;
+  }
+
+  emailSent = result.request.emailNotifications?.[emailStatus] === "Sent"
     ? true
-    : await sendAndRecord(result.request, "Pending");
+    : await sendAndRecord(result.request, emailStatus);
   const savedRequest = await requestStore.getRequest(fanRequest.reference);
   response.status(result.created ? 201 : 200).json({ request: savedRequest, emailSent });
 });

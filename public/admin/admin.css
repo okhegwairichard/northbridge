@@ -64,6 +64,8 @@ button { color: inherit; }
 .request-service .email-status.is-failed { color: #9c5751; font-weight: 700; }
 .request-service .email-status.is-sent { color: #586e3b; }
 .request-service .email-status.is-sending { color: #97733a; }
+.tx-explorer-link { display: inline-block; margin-top: 6px; color: #586e3b; font-size: 9px; font-weight: 700; text-decoration: underline; }
+.tx-explorer-link:hover { color: var(--ink); }
 .request-status { color: #97733a; font-size: 9px; font-weight: 700; }
 .request-status.is-confirmed { color: #586e3b; }
 .request-status.is-rejected { color: #9c5751; }
@@ -115,10 +117,48 @@ button { color: inherit; }
 .request-service span { overflow-wrap: anywhere; }
 .form-submit { width: 100%; margin-top: 19px; }
 .form-error { color: #9c5751; font-size: 10px; margin: 12px 0 0; }
+.link-button { background: transparent; border: 0; color: var(--ink); font-size: 9px; cursor: pointer; padding: 0; font-weight: 600; text-decoration: underline; }
+.link-button:hover { text-decoration: none; }
 .demo-note { margin: 18px 0 0; color: var(--muted); font-size: 9px; line-height: 1.7; }
+
+/* OTP section animations */
+#admin-otp-section {
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: opacity 0.3s ease-out, transform 0.3s ease-out;
+}
+#admin-otp-section.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+#password-section {
+  opacity: 1;
+  transition: opacity 0.3s ease-out;
+}
+#password-section.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* OTP input styling */
+#admin-otp {
+  letter-spacing: 0.25em;
+  text-align: center;
+  font-size: 18px;
+}
+
+/* Resend button animation */
+#admin-resend-otp {
+  transition: opacity 0.2s ease;
+}
+#admin-resend-otp:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .admin-footer { min-height: 80px; display: flex; align-items: center; justify-content: space-between; gap: 20px; color: var(--muted); font-size: 9px; border-top: 1px solid var(--line); }
 .admin-footer a { color: inherit; }
-.toast { position: fixed; z-index: 20; bottom: 24px; left: 50%; transform: translate(-50%, 15px); padding: 11px 18px; background: var(--ink); color: white; font-size: 10px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.toast { position: fixed; z-index: 20; bottom: 24px; left: 50%; transform: translate(-50%, 15px); padding: 11px 22px; background: var(--ink); color: white; font-size: 10px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 
 @media (max-width: 900px) {

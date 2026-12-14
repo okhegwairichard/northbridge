@@ -1,4 +1,5 @@
 const nodemailer = require("nodemailer");
+const { randomInt } = require("node:crypto");
 
 const senderAddress = () => process.env.SMTP_USER || "managenorthbridge@gmail.com";
 const serviceNames = {
@@ -12,6 +13,8 @@ const paymentNames = {
   card: "Credit or debit card",
   crypto: "Cryptocurrency"
 };
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const pendingOtpSessions = new Map();
 
 let transporter;
 
@@ -130,4 +133,84 @@ async function sendNotification(request, status) {
   });
 }
 
-module.exports = { buildEmail, sendNotification };
+function generateOtp() {
+  return String(randomInt(100000, 1000000)); // 6-digit OTP
+}
+
+async function sendAdminOtp(email, sessionId) {
+  const otp = generateOtp();
+  const expiresAt = Date.now() + OTP_TTL_MS;
+  pendingOtpSessions.set(sessionId, { otp, expiresAt });
+
+  const subject = "Northbridge · Admin sign-in verification";
+  const text = [
+    `Hello,`,
+    ``,
+    `You are signing in to the Northbridge management workspace.`,
+    ``,
+    `Your verification code is: ${otp}`,
+    ``,
+    `This code expires in 10 minutes.`,
+    ``,
+    `If you did not request this sign-in, you can safely ignore this email.`,
+    ``,
+    "Northbridge Artist Management"
+  ].join("\n");
+  const html = `<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:32px 12px;background:#f3f1ea;color:#1d201b;font-family:Arial,Helvetica,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;background:#ffffff;">
+      <tr>
+        <td style="padding:28px 34px;border-bottom:1px solid #e4e2d9;">
+          <table role="presentation" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="width:42px;height:42px;border:1px solid #1d201b;border-radius:50%;text-align:center;vertical-align:middle;font-size:23px;font-weight:bold;">N<span style="color:#819e46;">·</span></td>
+              <td style="padding-left:12px;font-size:12px;font-weight:bold;letter-spacing:2px;">NORTHBRIDGE<br><span style="font-size:9px;font-weight:normal;letter-spacing:1.6px;">ARTIST MANAGEMENT</span></td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:34px;">
+          <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:normal;line-height:1.2;">Admin sign-in verification</h1>
+          <p style="margin:0 0 26px;color:#565950;font-size:14px;line-height:1.7;">You are signing in to the management workspace.</p>
+          <p style="margin:0 0 26px;color:#565950;font-size:14px;line-height:1.7;">Your verification code is:</p>
+          <p style="margin:0 0 26px;text-align:center;">
+            <span style="font-size:28px;font-weight:bold;color:#1d201b;background:#f3f1ea;padding:16px 24px;border-radius:6px;display:inline-block;">
+              ${otp}
+            </span>
+          </p>
+          <p style="margin:0 0 26px;color:#73756d;font-size:12px;line-height:1.6;">This code expires in 10 minutes. If you did not request this sign-in, you can safely ignore this email.</p>
+        </td>
+      </tr>
+      <tr><td style="padding:18px 34px;background:#1d201b;color:#ffffff;font-size:10px;letter-spacing:.5px;">NORTHBRIDGE ARTIST MANAGEMENT · Independent voices. Shared moments.</td></tr>
+    </table>
+  </body>
+</html>`;
+
+  await getTransporter().sendMail({
+    from: { name: "Northbridge Admin", address: senderAddress() },
+    to: email,
+    subject,
+    text,
+    html
+  });
+}
+
+function verifyOtp(sessionId, otp) {
+  const record = pendingOtpSessions.get(sessionId);
+  if (!record) return false;
+  if (Date.now() > record.expiresAt) {
+    pendingOtpSessions.delete(sessionId);
+    return false;
+  }
+  const isValid = record.otp === otp;
+  if (isValid) pendingOtpSessions.delete(sessionId);
+  return isValid;
+}
+
+function clearAdminOtp(sessionId) {
+  pendingOtpSessions.delete(sessionId);
+}
+
+module.exports = { buildEmail, sendNotification, sendAdminOtp, verifyOtp, clearAdminOtp };

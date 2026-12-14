@@ -96,6 +96,14 @@ async function getRequest(reference) {
   );
 }
 
+async function getRequestByTxReference(txReference) {
+  const collection = await getRequestsCollection();
+  return collection.findOne(
+    { txReference: txReference, expiresAt: { $gt: new Date() } },
+    { projection: { _id: 0 } }
+  );
+}
+
 async function createRequest(request) {
   const collection = await getRequestsCollection();
   const now = new Date();
@@ -252,6 +260,7 @@ module.exports = {
   createRequest,
   deleteRequest,
   getRequest,
+  getRequestByTxReference,
   getRequests,
   redactRequest,
   setEmailStatus,

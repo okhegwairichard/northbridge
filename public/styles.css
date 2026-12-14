@@ -29,6 +29,34 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* 404 page */
+.page-container {
+  width: min(100% - 88px, 760px);
+  margin: clamp(80px, 12vh, 140px) auto;
+  padding: clamp(40px, 8vw, 88px);
+  text-align: center;
+}
+
+.error-content {
+  background: #fff;
+  padding: 60px 40px;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.error-content h1 {
+  font: 700 clamp(48px, 8vw, 80px)/1.1 var(--serif);
+  letter-spacing: -.06em;
+  margin: 0 0 16px;
+  color: var(--ink);
+}
+
+.error-content p {
+  margin: 0 0 24px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
 button,
 input,
 select,
@@ -210,6 +238,16 @@ button {
 
 .button-lime:hover {
   background: #c1e34f;
+}
+
+.button-secondary {
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+.button-secondary:hover {
+  border-color: var(--ink);
 }
 
 .header-admin {
@@ -1080,6 +1118,24 @@ h2 em {
   color: #565950;
   font-size: 10px;
   line-height: 1.7;
+}
+
+.payment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 19px;
+}
+
+.payment-actions .form-submit {
+  flex: 1;
+  min-width: 180px;
+  margin-top: 0;
+}
+
+.payment-actions .back-to-booking {
+  gap: 8px;
 }
 
 .wallet-options {

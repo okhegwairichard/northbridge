@@ -50,6 +50,21 @@ function money(amount) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(amount);
 }
 
+function explorerUrl(network) {
+  const label = String(network || "").toLowerCase();
+  if (label.includes("bitcoin")) return "https://mempool.space/tx/";
+  if (label.includes("solana")) return "https://solscan.io/tx/";
+  if (label.includes("tron")) return "https://tronscan.org/#/transaction/";
+  return "https://etherscan.io/tx/";
+}
+
+function transactionLink(network, txReference) {
+  const hash = String(txReference || "").trim();
+  if (!hash) return "";
+  const url = `${explorerUrl(network)}${encodeURIComponent(hash)}`;
+  return `<a class="tx-explorer-link" href="${safeText(url)}" target="_blank" rel="noopener noreferrer">View on explorer ↗</a>`;
+}
+
 async function responseError(response) {
   let payload = {};
   try {
@@ -155,7 +170,7 @@ function renderAdmin() {
         <span>${money(request.amount)} · ${safeText(request.paymentMethod || "Unspecified")}</span>
         <span class="email-status is-${emailStatus.toLowerCase().replace(/[^a-z]+/g, "-")}">Fan email: ${safeText(emailStatus)}</span>
         ${request.wallet ? `<span>${safeText(request.wallet.currency)} · ${safeText(request.wallet.network)} · ${safeText(request.wallet.address)}</span>` : ""}
-        ${request.txReference ? `<span>Transaction reference: ${safeText(request.txReference)}</span>` : ""}
+        ${request.txReference ? `<span>Transaction reference: ${safeText(request.txReference)}</span>${transactionLink(request.wallet?.network, request.txReference)}` : ""}
       </div>
       <span class="request-date">${new Date(request.createdAt).toLocaleDateString()}</span>
       <span class="request-status ${stateClass}">${safeText(request.status)}</span>
@@ -626,6 +641,15 @@ function setAdminSignedIn(isSignedIn) {
   document.querySelector("#admin-login").hidden = isSignedIn;
   document.querySelector("#admin-workspace").hidden = !isSignedIn;
   if (isSignedIn) {
+    // Reset login sections to default state
+    const passwordSection = document.querySelector("#password-section");
+    const otpSection = document.querySelector("#admin-otp-section");
+    passwordSection.hidden = false;
+    passwordSection.classList.remove("hidden");
+    otpSection.hidden = true;
+    otpSection.classList.remove("show");
+    pendingLoginSession = null;
+    loginForm.reset();
     renderAdmin();
     refreshRequests();
     refreshCatalog();
@@ -637,6 +661,8 @@ function setAdminSignedIn(isSignedIn) {
 
 const loginForm = document.querySelector("#admin-login-form");
 const loginError = document.querySelector("#admin-login-error");
+let pendingLoginSession = null;
+
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const submitButton = loginForm.querySelector('button[type="submit"]');
@@ -649,15 +675,115 @@ loginForm.addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password: new FormData(loginForm).get("password") })
     });
-    if (!response.ok) throw new Error(await responseError(response));
-    loginForm.reset();
-    setAdminSignedIn(true);
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Sign-in failed.");
+
+    if (payload.otpSent) {
+      // Password correct, OTP sent - show OTP form, hide password section
+      pendingLoginSession = payload.sessionId;
+      loginForm.reset();
+      const passwordSection = document.querySelector("#password-section");
+      passwordSection.hidden = true;
+      const otpSection = document.querySelector("#admin-otp-section");
+      otpSection.hidden = false;
+      otpSection.classList.add("show");
+      loginError.hidden = true;
+      // Focus the OTP input
+      document.querySelector("#admin-otp").focus();
+    } else if (payload.authenticated) {
+      // Fully authenticated
+      pendingLoginSession = null;
+      setAdminSignedIn(true);
+    }
   } catch (error) {
     console.error("Unable to sign in to management.", error);
     loginError.textContent = error.message || "Sign-in failed. Please try again.";
     loginError.hidden = false;
   } finally {
     submitButton.disabled = false;
+  }
+});
+
+const otpForm = document.querySelector("#admin-otp-form");
+const otpError = document.querySelector("#admin-otp-error");
+const resendOtpButton = document.querySelector("#admin-resend-otp");
+
+// Auto-submit OTP when 6 digits entered
+const otpInput = document.querySelector("#admin-otp");
+otpInput.addEventListener("input", (event) => {
+  const value = event.target.value.replace(/\D/g, ""); // Only digits
+  if (value.length >= 6) {
+    event.target.value = value.slice(0, 6);
+    // Auto-submit if not already processing
+    if (!otpForm.dataset.processing) {
+      otpForm.dispatchEvent(new Event("submit", { cancelable: true }));
+    }
+  }
+});
+
+otpForm.addEventListener("submit", async (event) => {
+  // Prevent double submission
+  if (otpForm.dataset.processing === "true") return;
+  event.preventDefault();
+  otpForm.dataset.processing = "true";
+
+  const submitButton = otpForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  otpError.hidden = true;
+  resendOtpButton.disabled = true;
+
+  try {
+    const sessionId = pendingLoginSession;
+    if (!sessionId) throw new Error("Session expired. Please sign in again.");
+
+    const response = await fetch("/api/admin/verify-otp", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, otp: new FormData(otpForm).get("otp") })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Verification failed.");
+
+    pendingLoginSession = null;
+    setAdminSignedIn(true);
+  } catch (error) {
+    console.error("OTP verification failed.", error);
+    otpError.textContent = error.message || "Invalid code. Please try again.";
+    otpError.hidden = false;
+  } finally {
+    delete otpForm.dataset.processing;
+    submitButton.disabled = false;
+    resendOtpButton.disabled = false;
+  }
+});
+
+resendOtpButton.addEventListener("click", async (event) => {
+  event.preventDefault();
+  if (!pendingLoginSession) return;
+
+  resendOtpButton.disabled = true;
+  resendOtpButton.textContent = "Sending...";
+
+  try {
+    const response = await fetch("/api/admin/resend-otp", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: pendingLoginSession })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Could not resend code.");
+
+    otpError.textContent = "A new code has been sent to your email.";
+    otpError.hidden = false;
+  } catch (error) {
+    console.error("Failed to resend OTP.", error);
+    otpError.textContent = error.message || "Could not resend the code.";
+    otpError.hidden = false;
+  } finally {
+    resendOtpButton.disabled = false;
+    resendOtpButton.textContent = "Resend code";
   }
 });
 
@@ -680,7 +806,9 @@ async function checkAdminSession() {
     const response = await fetch("/api/admin/session", { credentials: "same-origin" });
     if (!response.ok) throw new Error(await responseError(response));
     const session = await response.json();
-    setAdminSignedIn(session.authenticated === true);
+    // Never auto-restore from session cookie - always require password + OTP for security
+    // This ensures OTP is mandatory on every login, regardless of session persistence
+    setAdminSignedIn(false);
   } catch (error) {
     console.error("Unable to check management sign-in.", error);
     loginError.textContent = "Management sign-in is unavailable. Check the server and try again.";

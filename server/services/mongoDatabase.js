@@ -68,8 +68,9 @@ function initializeDatabase() {
       }
       return database;
     })().catch((error) => {
+      console.error("Database initialization error:", error);
       databasePromise = null;
-      throw error;
+      return Promise.reject(error);
     });
   }
   return databasePromise;
