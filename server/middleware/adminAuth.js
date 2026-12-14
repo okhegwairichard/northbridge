@@ -82,7 +82,7 @@ async function login(request, response) {
   }
 
   // Check if admin email is configured for OTP
-  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  const adminEmail = process.env.ADMIN_EMAIL;
   if (adminEmail) {
     // Password correct - send OTP to admin email
     const sessionId = randomBytes(32).toString("hex");

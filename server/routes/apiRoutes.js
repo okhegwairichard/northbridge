@@ -177,7 +177,7 @@ router.post("/admin/resend-otp", requireSameOrigin, async (request, response) =>
     return;
   }
 
-  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  const adminEmail = process.env.ADMIN_EMAIL;
   if (!adminEmail) {
     response.status(500).json({ error: "Admin email is not configured for OTP resending." });
     return;
